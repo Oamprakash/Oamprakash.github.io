@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>4K image upscaler</title>
+<meta name="claude:search" content="A browser tool that enlarges a photo or image to 4K (3840 by 2160) resolution. Drop in a picture, pick fit, long-side or fill-and-crop, set the sharpening, and compare original and 4K output with a before/after slider and zoom. Works like an image enlarger or upscaler, with Lanczos resampling and edge sharpening done on the device, then saves PNG, JPEG or WebP.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0c12,#e9ecf6);--mut:light-dark(#4b5168,#9ca4bf);--zone:light-dark(#eef2ff,#131a30);--line:light-dark(#d3dbf6,#26304e);--co:#1240e0;--co2:light-dark(#1240e0,#7d97ff);--hot:#ff4d1a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600}
+button,label.btn{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--co);color:#fff}
+header div{max-width:1240px;margin:auto;padding:18px 20px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px}
+header h1{margin:0;font-size:clamp(28px,5vw,44px);line-height:1.05}
+header p{margin:0;opacity:.85;font-size:15px}
+</style>
+<header><div><h1>4K image upscaler</h1><p>Enlarge any image to 3840 × 2160, sharpen it, and save it. Runs on your device; nothing is uploaded.</p></div></header>
+
+<style>
+main{max-width:1240px;margin:auto;padding:20px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.stage{background:var(--zone);border:1px solid var(--line);position:relative}
+.view{aspect-ratio:16/9;max-height:70vh;min-height:300px;width:100%;overflow:auto;position:relative}
+.inner{position:relative;width:100%;height:100%}
+.inner img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;user-select:none;-webkit-user-drag:none}
+#after{clip-path:inset(0 0 0 50%)}
+#handle{position:absolute;top:0;bottom:0;left:50%;width:2px;background:var(--hot);pointer-events:none}
+.tag{position:absolute;top:10px;font-size:13px;font-weight:600;background:#0b0c12cc;color:#fff;padding:3px 9px}
+#tagL{left:10px}#tagR{right:10px;background:var(--hot)}
+.drop{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:20px;border:2px dashed transparent}
+.drop.over{border-color:var(--co2)}
+.drop h2{margin:0;font-size:clamp(24px,4vw,34px);line-height:1.1}
+.drop p{margin:0;color:var(--mut)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border:0;background:var(--co);color:#fff;font-weight:600}
+.btn.ghost{background:transparent;color:var(--co2);border:1.5px solid var(--co2)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:10px 12px;border-top:1px solid var(--line)}
+.bar input[type=range]{flex:1 1 180px}
+.seg{display:inline-flex;border:1.5px solid var(--line)}
+.seg button{min-height:40px;min-width:48px;border:0;background:transparent;color:var(--ink);font-size:14px;font-weight:500}
+.seg button[aria-pressed=true]{background:var(--co);color:#fff}
+.hint{font-size:13px;color:var(--mut)}
+input[type=range]{accent-color:var(--co2);height:32px}
+</style>
+<main>
+<section class="stage" aria-label="Preview">
+  <div class="view" id="view">
+    <div class="inner" id="inner" hidden><img id="before" alt="Original image"><img id="after" alt="Upscaled 4K image" hidden><div id="handle" hidden></div></div>
+    <span class="tag" id="tagL" hidden>Original</span><span class="tag" id="tagR" hidden>4K</span>
+    <div class="drop" id="drop">
+      <h2>Drop an image here</h2>
+      <p>JPG, PNG, WebP or GIF. It is enlarged to 4K right in this page.</p>
+      <p id="dmsg" role="alert" style="color:var(--hot);font-weight:600"></p>
+      <div class="row"><label class="btn" for="file">Choose image</label><button class="btn ghost" id="sample" type="button">Try a sample</button></div>
+      <input type="file" id="file" accept="image/*" hidden>
+    </div>
+  </div>
+  <div class="bar" id="cmp" hidden>
+    <label for="split" class="hint">Compare</label>
+    <input type="range" id="split" min="0" max="100" value="50" disabled>
+    <div class="seg" id="zoom" role="group" aria-label="Zoom"><button type="button" data-z="1" aria-pressed="true">Fit</button><button type="button" data-z="2" aria-pressed="false">2×</button><button type="button" data-z="4" aria-pressed="false">4×</button></div>
+    <button class="btn ghost" id="other" type="button">New image</button>
+  </div>
+</section>
+
+<style>
+aside{display:grid;gap:18px}
+.box{border:1px solid var(--line);padding:16px}
+.box h2{margin:0 0 10px;font-size:18px}
+.dims{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;text-align:center}
+.dims .num{font-size:22px;line-height:1.1}
+.dims small{display:block;font-size:13px;color:var(--mut)}
+.dims b{color:var(--hot);font-size:20px}
+#scale{margin:10px 0 0;font-size:14px;color:var(--mut);text-align:center}
+.opts{display:grid;gap:8px}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1.5px solid var(--line);cursor:pointer}
+.opt:has(input:checked){border-color:var(--co2);background:var(--zone)}
+.opt input{margin:4px 0 0;accent-color:var(--co2);width:18px;height:18px}
+.opt span{display:grid;font-weight:500}.opt small{font-weight:400;color:var(--mut);font-size:13px}
+.field{display:grid;gap:4px;margin-top:14px}
+.field>div{display:flex;justify-content:space-between;font-size:14px;font-weight:500}
+select{font:inherit;font-size:16px;min-height:44px;padding:0 10px;background:var(--bg);color:var(--ink);border:1.5px solid var(--line)}
+#go{width:100%;font-size:17px;min-height:52px}
+.prog{height:8px;background:var(--zone);margin-top:12px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--hot);transition:width .15s}
+#msg{margin:10px 0 0;font-size:14px;min-height:1.5em}
+#save{width:100%;margin-top:10px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px;text-align:center}
+.stats .num{font-size:20px}.stats small{display:block;font-size:12px;color:var(--mut)}
+.note{font-size:13px;color:var(--mut);margin:0}
+</style>
+<aside>
+  <div class="box">
+    <h2>Size</h2>
+    <div class="dims"><div><div class="num" id="inDim">—</div><small>original</small></div><b>→</b><div><div class="num" id="outDim">—</div><small>output</small></div></div>
+    <p id="scale">Load an image to see the enlargement.</p>
+  </div>
+  <div class="box">
+    <h2>Settings</h2>
+    <div class="opts" id="mode">
+      <label class="opt"><input type="radio" name="mode" value="fit" checked><span>Fit inside 4K<small>Keeps the whole picture; fits within 3840 × 2160</small></span></label>
+      <label class="opt"><input type="radio" name="mode" value="long"><span>Long side 3840 px<small>Best for square or tall images</small></span></label>
+      <label class="opt"><input type="radio" name="mode" value="fill"><span>Fill 4K exactly<small>Crops the edges to make a full 3840 × 2160 frame</small></span></label>
+    </div>
+    <div class="field"><div><label for="sharp">Sharpening</label><span id="sharpV">60%</span></div><input type="range" id="sharp" min="0" max="150" step="5" value="60"></div>
+    <div class="field"><div><label for="fmt">Save as</label></div>
+      <select id="fmt"><option value="image/png">PNG (lossless, larger)</option><option value="image/jpeg" selected>JPEG 95% (smaller)</option><option value="image/webp">WebP 95% (smallest)</option></select></div>
+  </div>
+  <div class="box">
+    <button class="btn" id="go" type="button" disabled>Upscale to 4K</button>
+    <div class="prog" aria-hidden="true"><i id="bar"></i></div>
+    <p id="msg" role="status"></p>
+    <div class="stats" id="stats" hidden><div><div class="num" id="sMp">—</div><small>megapixels</small></div><div><div class="num" id="sSize">—</div><small>file size</small></div><div><div class="num" id="sTime">—</div><small>seconds</small></div></div>
+    <button class="btn ghost" id="save" type="button" hidden>Download 4K image</button>
+  </div>
+  <p class="note">This uses Lanczos-3 resampling plus edge sharpening, the method pro editors use for enlarging. It makes the image cleaner and crisper at 4K, but it can't recover detail the original never captured, the way AI upscalers try to.</p>
+</aside>
+</main>
+
+<script type="text/js-worker" id="wsrc">
+const L=x=>{if(x===0)return 1;if(x<=-3||x>=3)return 0;const p=Math.PI*x;return 3*Math.sin(p)*Math.sin(p/3)/(p*p)};
+function weights(sn,dn){const sc=sn/dn,f=Math.max(sc,1),sup=3*f,idx=[],wt=[];
+ for(let i=0;i<dn;i++){const c=(i+.5)*sc-.5,a=Math.ceil(c-sup),b=Math.floor(c+sup),ii=[],ww=[];let s=0;
+  for(let j=a;j<=b;j++){const w=L((j-c)/f);if(w===0)continue;ii.push(Math.min(sn-1,Math.max(0,j)));ww.push(w);s+=w}
+  for(let k=0;k<ww.length;k++)ww[k]/=s;idx.push(ii);wt.push(ww)}
+ return{idx,wt}}
+function passH(src,w,h,dw,out,prog){const{idx,wt}=weights(w,dw);
+ for(let y=0;y<h;y++){const ro=y*w*4,oo=y*dw*4;
+  for(let x=0;x<dw;x++){const ii=idx[x],ww=wt[x];let r=0,g=0,b=0,a=0;
+   for(let k=0;k<ii.length;k++){const p=ro+ii[k]*4,q=ww[k];r+=src[p]*q;g+=src[p+1]*q;b+=src[p+2]*q;a+=src[p+3]*q}
+   const o=oo+x*4;out[o]=r;out[o+1]=g;out[o+2]=b;out[o+3]=a}
+  if(!(y&15))prog(y/h)}}
+function passV(src,w,h,dh,out,prog){const{idx,wt}=weights(h,dh),n=w*4,row=new Float32Array(n);
+ for(let y=0;y<dh;y++){const ii=idx[y],ww=wt[y];row.fill(0);
+  for(let k=0;k<ii.length;k++){const off=ii[k]*n,q=ww[k];for(let x=0;x<n;x++)row[x]+=src[off+x]*q}
+  out.set(row,y*n);if(!(y&15))prog(y/dh)}}
+function blurH(s,d,w,h,r){const k=1/(2*r+1);
+ for(let y=0;y<h;y++){const o=y*w;let acc=s[o]*(r+1);for(let x=1;x<=r;x++)acc+=s[o+Math.min(x,w-1)];
+  for(let x=0;x<w;x++){d[o+x]=acc*k;acc+=s[o+Math.min(x+r+1,w-1)]-s[o+Math.max(x-r,0)]}}}
+function blurV(s,d,w,h,r){const k=1/(2*r+1),acc=new Float32Array(w);
+ for(let x=0;x<w;x++){let a=s[x]*(r+1);for(let y=1;y<=r;y++)a+=s[Math.min(y,h-1)*w+x];acc[x]=a}
+ for(let y=0;y<h;y++){const o=y*w,ad=Math.min(y+r+1,h-1)*w,rm=Math.max(y-r,0)*w;
+  for(let x=0;x<w;x++){d[o+x]=acc[x]*k;acc[x]+=s[ad+x]-s[rm+x]}}}
+function sharpen(px,w,h,amt,r){const n=w*h,A=new Float32Array(n),B=new Float32Array(n);
+ for(let i=0,p=0;i<n;i++,p+=4)A[i]=.299*px[p]+.587*px[p+1]+.114*px[p+2];
+ for(let it=0;it<3;it++){blurH(A,B,w,h,r);blurV(B,A,w,h,r)}
+ for(let i=0,p=0;i<n;i++,p+=4){let d=.299*px[p]+.587*px[p+1]+.114*px[p+2]-A[i];
+  if(d>-1.5&&d<1.5)continue;d*=amt;px[p]+=d;px[p+1]+=d;px[p+2]+=d}}
+onmessage=e=>{try{const{buf,sw,sh,dw,dh,amt}=e.data,src=new Uint8ClampedArray(buf);
+ let alpha=false;for(let p=3;p<src.length;p+=4)if(src[p]<255){alpha=true;break}
+ if(alpha)for(let p=0;p<src.length;p+=4){const a=src[p+3]/255;src[p]*=a;src[p+1]*=a;src[p+2]*=a}
+ const out=new Uint8ClampedArray(dw*dh*4),P=(a,b)=>f=>postMessage({p:a+(b-a)*f});
+ if(sh*dw<=dh*sw){const t=new Float32Array(sh*dw*4);passH(src,sw,sh,dw,t,P(0,.45));passV(t,dw,sh,dh,out,P(.45,.88))}
+ else{const t=new Float32Array(sw*dh*4);passV(src,sw,sh,dh,t,P(0,.45));passH(t,sw,dh,dw,out,P(.45,.88))}
+ if(alpha)for(let p=0;p<out.length;p+=4){const a=out[p+3];if(a>0&&a<255){const m=255/a;out[p]*=m;out[p+1]*=m;out[p+2]*=m}}
+ postMessage({p:.9});
+ if(amt>0)sharpen(out,dw,dh,amt,dw/sw>=3?2:1);
+ postMessage({done:true,buf:out.buffer},[out.buffer])}catch(err){postMessage({err:String(err&&err.message||err)})}};
+</script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const st={img:null,name:'image',w:0,h:0,blob:null,ext:'jpg',outUrl:null,srcUrl:null,busy:false,t0:0,zoom:1};
+let dl=null,worker=null;
+try{if(window.claude&&window.claude.use)window.claude.use('downloads').then(d=>{dl=d}).catch(()=>{})}catch(e){}
+
+const mode=()=>document.querySelector('input[name=mode]:checked').value;
+const fmtN=n=>n.toLocaleString('en-US');
+const msg=(t,bad)=>{$('msg').textContent=t;$('msg').style.color=bad?'var(--hot)':''};
+const bar=f=>{$('bar').style.width=(f*100).toFixed(1)+'%'};
+
+function plan(){
+  const sw=st.w,sh=st.h,port=sh>sw;let W=port?2160:3840,H=port?3840:2160;
+  const m=mode();
+  if(m==='fill'){const s=Math.max(W/sw,H/sh),cw=Math.min(sw,Math.round(W/s)),ch=Math.min(sh,Math.round(H/s));
+    return{cx:Math.round((sw-cw)/2),cy:Math.round((sh-ch)/2),cw,ch,dw:W,dh:H}}
+  const s=m==='long'?3840/Math.max(sw,sh):Math.min(W/sw,H/sh);
+  return{cx:0,cy:0,cw:sw,ch:sh,dw:Math.max(1,Math.round(sw*s)),dh:Math.max(1,Math.round(sh*s))}
+}
+function info(){
+  if(!st.img)return;
+  const p=plan(),f=p.dw/p.cw;
+  $('inDim').textContent=st.w+' × '+st.h;$('outDim').textContent=p.dw+' × '+p.dh;
+  $('scale').textContent=f<1?'Your image is already larger than 4K, so it will be scaled down to fit.':f.toFixed(2)+'× enlargement'+(f>6?' — a big jump; expect a soft result.':'')+(p.cw<st.w||p.ch<st.h?' Edges are cropped.':'');
+}
+function clearOut(){
+  if(st.outUrl)URL.revokeObjectURL(st.outUrl);st.outUrl=null;st.blob=null;
+  $('after').hidden=true;$('handle').hidden=true;$('tagR').hidden=true;$('split').disabled=true;
+  $('save').hidden=true;$('stats').hidden=true;bar(0);msg('');
+}
+function openImg(src){return new Promise((ok,no)=>{const i=new Image();i.onload=()=>i.naturalWidth?ok(i):no();i.onerror=no;i.src=src})}
+async function load(file){
+  if(!file)return;
+  $('dmsg').textContent='';
+  if(file.type&&!/^image\//.test(file.type)){fail('That file is not an image.');return}
+  let url=URL.createObjectURL(file),img;
+  try{img=await openImg(url)}catch(e){
+    URL.revokeObjectURL(url);url=null;
+    try{const bm=await createImageBitmap(file),c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;c.getContext('2d').drawImage(bm,0,0);
+      const b=await new Promise(res=>c.toBlob(res,'image/png'));url=URL.createObjectURL(b);img=await openImg(url)}
+    catch(e2){if(url)URL.revokeObjectURL(url);fail('This browser can’t open that image format (HEIC photos often fail). Try a JPG or PNG.');return}
+  }
+  if(st.srcUrl)URL.revokeObjectURL(st.srcUrl);
+  clearOut();
+  Object.assign(st,{img,srcUrl:url,w:img.naturalWidth,h:img.naturalHeight,name:(file.name||'image').replace(/\.[^.]+$/,'').replace(/[^\w\- ]+/g,'').trim()||'image'});
+  $('view').style.aspectRatio=st.w+'/'+st.h;$('before').src=url;$('inner').hidden=false;$('drop').hidden=true;$('cmp').hidden=false;$('tagL').hidden=false;
+  $('go').disabled=false;setZoom(1);info();msg('Ready. Pick your settings and upscale.');
+}
+function fail(t){msg(t,true);if(!st.img){$('dmsg').textContent=t}}
+function getWorker(){
+  if(!worker){worker=new Worker(URL.createObjectURL(new Blob([$('wsrc').textContent],{type:'text/javascript'})));worker.onmessage=onW;worker.onerror=e=>{done();msg('Processing failed: '+(e.message||'out of memory'),true)}}
+  return worker;
+}
+function done(){st.busy=false;$('go').disabled=false;$('go').textContent='Upscale again'}
+function run(){
+  if(st.busy||!st.img)return;
+  const p=plan();clearOut();st.busy=true;st.p=p;$('go').disabled=true;$('go').textContent='Working…';msg('Enlarging to '+p.dw+' × '+p.dh+'…');
+  const c=document.createElement('canvas');c.width=p.cw;c.height=p.ch;
+  const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(st.img,p.cx,p.cy,p.cw,p.ch,0,0,p.cw,p.ch);
+  let d;try{d=x.getImageData(0,0,p.cw,p.ch)}catch(e){done();msg('Could not read the image pixels.',true);return}
+  st.t0=performance.now();
+  getWorker().postMessage({buf:d.data.buffer,sw:p.cw,sh:p.ch,dw:p.dw,dh:p.dh,amt:+$('sharp').value/100},[d.data.buffer]);
+}
+function onW(e){
+  const m=e.data;
+  if(m.err){done();msg('Processing failed: '+m.err,true);return}
+  if(!m.done){bar(m.p);return}
+  bar(.95);msg('Encoding…');
+  const p=st.p,c=document.createElement('canvas');c.width=p.dw;c.height=p.dh;
+  c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(m.buf),p.dw,p.dh),0,0);
+  const type=$('fmt').value;
+  c.toBlob(b=>{
+    done();
+    if(!b){msg('Your browser ran out of memory encoding the 4K image.',true);return}
+    st.blob=b;st.ext={'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[b.type]||'png';
+    st.outUrl=URL.createObjectURL(b);$('after').src=st.outUrl;
+    $('after').hidden=false;$('handle').hidden=false;$('tagR').hidden=false;$('split').disabled=false;split();
+    bar(1);$('stats').hidden=false;
+    $('sMp').textContent=(p.dw*p.dh/1e6).toFixed(1);
+    $('sSize').textContent=b.size>1048576?(b.size/1048576).toFixed(1)+' MB':Math.round(b.size/1024)+' KB';
+    $('sTime').textContent=((performance.now()-st.t0)/1000).toFixed(1);
+    $('save').hidden=false;msg('Done. Drag the slider to compare.');
+    if(b.type!==type)msg('Done. Your browser can’t write '+type.slice(6).toUpperCase()+', so it was saved as '+st.ext.toUpperCase()+'.');
+  },type,.95);
+}
+function split(){const v=$('split').value;$('after').style.clipPath='inset(0 0 0 '+v+'%)';$('handle').style.left=v+'%'}
+function setZoom(z){
+  const v=$('view'),cx=(v.scrollLeft+v.clientWidth/2)/v.scrollWidth,cy=(v.scrollTop+v.clientHeight/2)/v.scrollHeight;
+  st.zoom=z;$('inner').style.width=$('inner').style.height=z*100+'%';
+  for(const b of $('zoom').children)b.setAttribute('aria-pressed',String(+b.dataset.z===z));
+  v.scrollLeft=cx*v.scrollWidth-v.clientWidth/2;v.scrollTop=cy*v.scrollHeight-v.clientHeight/2;
+}
+function sample(){
+  const c=document.createElement('canvas');c.width=640;c.height=360;const x=c.getContext('2d');
+  let g=x.createLinearGradient(0,0,0,360);g.addColorStop(0,'#1240e0');g.addColorStop(.55,'#ff9a6b');g.addColorStop(1,'#ffd9a8');x.fillStyle=g;x.fillRect(0,0,640,360);
+  x.fillStyle='#fff3d6';x.beginPath();x.arc(450,200,46,0,7);x.fill();
+  const hills=[['#3d2a5c',230,.012,40],['#22183a',270,.02,30],['#0e0b1a',310,.03,22]];
+  for(const[col,base,f,a]of hills){x.fillStyle=col;x.beginPath();x.moveTo(0,360);for(let i=0;i<=640;i+=4)x.lineTo(i,base-Math.sin(i*f)*a-Math.sin(i*f*2.7)*a/3);x.lineTo(640,360);x.fill()}
+  x.fillStyle='#fff';x.font='600 30px "Space Grotesk",sans-serif';x.fillText('Sample 640 × 360',24,52);
+  x.font='14px Inter,sans-serif';x.fillText('Fine text and thin lines show the sharpening',24,78);
+  x.strokeStyle='#ffffffaa';for(let i=0;i<12;i++){x.beginPath();x.moveTo(24+i*6,100);x.lineTo(24+i*6,150);x.lineWidth=i%3?1:2;x.stroke()}
+  c.toBlob(b=>load(new File([b],'sample.png',{type:'image/png'})),'image/png');
+}
+function plainSave(){const a=document.createElement('a');a.href=st.outUrl;a.download=st.name+'-4k.'+st.ext;document.body.append(a);a.click();a.remove();msg('Download started. If nothing happens, long-press the 4K image to save it.')}
+async function save(){
+  if(!st.blob)return;
+  if(!dl){plainSave();return}
+  try{await dl.save({filename:st.name+'-4k.'+st.ext,data:st.blob});msg('Saved.')}
+  catch(e){const c=e&&e.code;
+    if(c==='declined')msg('Download cancelled.');
+    else if(c==='rate_limited')msg('A save prompt is already open. Try again in a moment.');
+    else if(c==='host_unavailable')msg('This app can’t save files. Open the page in a browser, or long-press the image to save it.',true);
+    else plainSave()}
+}
+
+$('file').addEventListener('change',e=>{load(e.target.files[0]);e.target.value=''});
+$('sample').addEventListener('click',sample);
+$('other').addEventListener('click',()=>$('file').click());
+$('go').addEventListener('click',run);
+$('save').addEventListener('click',save);
+$('split').addEventListener('input',split);
+$('zoom').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setZoom(+b.dataset.z)});
+$('mode').addEventListener('change',info);
+$('sharp').addEventListener('input',e=>{$('sharpV').textContent=e.target.value+'%'});
+const stage=document.querySelector('.stage');
+for(const ev of['dragenter','dragover'])stage.addEventListener(ev,e=>{e.preventDefault();$('drop').classList.add('over')});
+for(const ev of['dragleave','drop'])stage.addEventListener(ev,e=>{e.preventDefault();$('drop').classList.remove('over')});
+stage.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files[0];if(f)load(f)});
+document.addEventListener('paste',e=>{const f=[...(e.clipboardData&&e.clipboardData.files||[])].find(f=>/^image\//.test(f.type));if(f)load(f)});
+}
+</script>
+</body>
+</html>
